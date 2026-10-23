@@ -2,6 +2,7 @@
 import streamlit as st
 import pandas as pd
 import plotly.express as px
+from forecasting import forecast_finances
 
 from datetime import date
 
@@ -172,12 +173,13 @@ def render_finance():
 
     st.divider()
 
-    overview_tab, add_tab, plan_tab, manage_tab = st.tabs([
+    overview_tab, add_tab, plan_tab, manage_tab, forecast_tab = st.tabs([
         "📊 Monthly Comparison",
         "➕ Add Income",
         "🎯 Set Expectations",
-        "📋 Income History"
-    ], key="finance_tabs", on_change="rerun")
+        "📋 Income History",
+        "🔮 Smart Forecasting"
+    ])
 
     # =====================================
     # ALL-MONTH FINANCIAL COMPARISON
@@ -546,3 +548,196 @@ def render_finance():
                         st.warning(
                             "Confirm deletion first."
                         )
+   
+    # =====================================
+    # SMART FINANCIAL FORECASTING
+    # =====================================
+
+    with forecast_tab:
+        st.subheader("🔮 Smart Financial Forecasting")
+
+        history, predictions, model_details = (
+            forecast_finances(incomes, expenses)
+        )
+
+        if history.empty:
+            st.info(
+                "No completed-month financial history found. "
+                "Record historical income or expenses to "
+                "enable forecasting."
+            )
+
+        else:
+            if len(history) < 4:
+                st.warning(
+                    "Forecasts are preliminary because "
+                    "fewer than four completed months "
+                    "are available."
+                )
+
+            missing_months = history[
+                (history["Income"] == 0)
+                & (history["Expenses"] == 0)
+            ]["Month"].tolist()
+
+            if missing_months:
+                st.warning(
+                    "Months without recorded transactions "
+                    "are treated as zero. Check that your "
+                    "historical records are complete."
+                )
+
+            st.caption(
+                "Forecasts use completed months only. "
+                "The current month may contain partial "
+                "actual transactions that are not included "
+                "in model training."
+            )
+
+            # ---------------------------------
+            # FORECAST TABLE
+            # ---------------------------------
+
+            st.markdown("### Forecast Income and Expenses")
+
+            forecast_table = predictions.copy()
+
+            plan_lookup = {
+                p["month"]: p for p in plans
+            }
+
+            forecast_table["Expected Income"] = (
+                forecast_table["Month"].map(
+                    lambda m: (
+                        plan_lookup[m]["expected_income"]
+                        if m in plan_lookup else None
+                    )
+                )
+            )
+
+            forecast_table["Expected Expenses"] = (
+                forecast_table["Month"].map(
+                    lambda m: (
+                        plan_lookup[m]["expected_expenses"]
+                        if m in plan_lookup else None
+                    )
+                )
+            )
+
+            st.dataframe(
+                forecast_table,
+                width="stretch",
+                hide_index=True
+            )
+
+            st.caption(
+                "Expected values are your manually saved "
+                "monthly plans. Forecast values come from "
+                "historical transactions."
+            )
+
+            # ---------------------------------
+            # FORECAST CHART
+            # ---------------------------------
+
+            chart_data = forecast_table.melt(
+                id_vars="Month",
+                value_vars=[
+                    "Forecast Income",
+                    "Forecast Expenses",
+                    "Expected Income",
+                    "Expected Expenses"
+                ],
+                var_name="Type",
+                value_name="Amount"
+            )
+
+            fig = px.bar(
+                chart_data,
+                x="Month",
+                y="Amount",
+                color="Type",
+                barmode="group",
+                title="Forecast vs Financial Plan",
+                labels={
+                    "Amount": "Amount (LKR)"
+                }
+            )
+
+            fig.update_layout(
+                template="plotly_white",
+                xaxis_type="category"
+            )
+
+            st.plotly_chart(
+                fig,
+                width="stretch"
+            )
+
+            # ---------------------------------
+            # HISTORICAL TREND
+            # ---------------------------------
+
+            st.markdown("### Historical Financial Trend")
+
+            historical_chart = history.tail(12).melt(
+                id_vars="Month",
+                value_vars=["Income", "Expenses"],
+                var_name="Type",
+                value_name="Amount"
+            )
+
+            trend_fig = px.line(
+                historical_chart,
+                x="Month",
+                y="Amount",
+                color="Type",
+                markers=True,
+                title="Completed-Month Financial History"
+            )
+
+            trend_fig.update_layout(
+                template="plotly_white",
+                xaxis_type="category"
+            )
+
+            st.plotly_chart(
+                trend_fig,
+                width="stretch"
+            )
+
+            # ---------------------------------
+            # MODEL INFORMATION
+            # ---------------------------------
+
+            st.markdown("### Forecasting Model Details")
+
+            for name, details in model_details.items():
+                st.write(
+                    f"**{name}:** {details['method']}"
+                )
+
+                if details["mae"] is not None:
+                    st.caption(
+                        f"Walk-forward MAE: "
+                        f"LKR {details['mae']:,.2f}"
+                    )
+                else:
+                    st.caption(
+                        "Not enough data for error estimation."
+                    )
+
+            st.download_button(
+                "📥 Download Forecast CSV",
+                data=forecast_table.to_csv(
+                    index=False
+                ).encode("utf-8"),
+                file_name="financial_forecast.csv",
+                mime="text/csv"
+            )
+
+            st.info(
+                "Forecasts are estimates, not guarantees. "
+                "They should not replace actual income and "
+                "expense records or confirmed financial plans."
+            )

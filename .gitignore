@@ -31,3 +31,5 @@ data/private/
 .idea/
 .DS_Store
 Thumbs.db
+
+financial_forecast.csv
