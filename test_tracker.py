@@ -1,5 +1,6 @@
 import unittest
 from datetime import date
+from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -10,6 +11,7 @@ from streamlit.testing.v1 import AppTest
 import database as db
 from anomaly_detection import detect_unusual_expenses
 from finance import build_monthly_report
+from forecasting import forecast_finances
 from ml_model import predict_category
 
 APP = Path(__file__).with_name('app.py')
@@ -74,7 +76,7 @@ class TrackerTests(unittest.TestCase):
 
     def test_empty_app(self):
         at = self.app()
-        self.assertEqual(len(at.tabs), 9)
+        self.assertIn('🔮 Smart Forecasting', [tab.label for tab in at.tabs])
         self.assertEqual(len(at.tabs[0].metric), 6)
         self.assertEqual(len(at.main.metric), 10)
 
@@ -99,6 +101,11 @@ class TrackerTests(unittest.TestCase):
         at.text_input(key='new_expense_description').set_value('pizza for dinner').run()
         self.click(at, '✨ Suggest Category with AI')
         self.assertEqual(at.selectbox(key='new_expense_category').value, 'Food')
+        at.text_input(key='new_expense_description').set_value('!!! ???').run()
+        self.click(at, '✨ Suggest Category with AI')
+        self.assertEqual(at.selectbox(key='new_expense_category').value, 'Food')
+        self.assertTrue(any('No category match found' in w.value for w in at.warning))
+        at.text_input(key='new_expense_description').set_value('pizza for dinner').run()
         at.number_input(key='new_expense_amount').set_value(500)
         self.click(at, '💾 Save Expense')
         self.assertEqual(db.get_expenses()[0]['amount'], 500)
@@ -180,10 +187,19 @@ class TrackerTests(unittest.TestCase):
 
     def test_category_model(self):
         self.assertEqual(predict_category(''), (None, 0.0))
-        for text, expected in [('pizza for dinner', 'Food'), ('bus ticket', 'Transport'), ('electricity bill', 'Bills')]:
-            category, score = predict_category(text)
-            self.assertEqual(category, expected)
-            self.assertTrue(0 <= score <= 1)
+        for text, expected in [
+            ('pizza for dinner', 'Food'),
+            ('bus ticket', 'Transport'),
+            ('electricity bill', 'Bills'),
+            ('railway season ticket', 'Transport'),
+            ('Udemy Python', 'Education'),
+            ('CEB payment', 'Bills'),
+            ('medical lab charges', 'Health'),
+        ]:
+            with self.subTest(text=text):
+                category, score = predict_category(text)
+                self.assertEqual(category, expected)
+                self.assertTrue(0 <= score <= 1)
 
     def test_anomaly_detection(self):
         empty = detect_unusual_expenses(pd.DataFrame(columns=['amount', 'category']))
@@ -297,10 +313,24 @@ class TrackerTests(unittest.TestCase):
         db.add_expense('2026-10-01', 'Lunch, special', 'Food', 300)
         db.add_income('2026-10-01', 'Work', 'Salary', 2000)
         db.save_monthly_plan('2026-10', 2500, 800)
-        with patch.object(st, 'download_button', wraps=st.download_button) as download:
+        forecast_at_fixed_date = partial(forecast_finances, today=date(2026, 11, 1))
+        with (
+            patch('finance.forecast_finances', forecast_at_fixed_date),
+            patch.object(st, 'download_button', wraps=st.download_button) as download,
+        ):
             at = self.app()
             exports = {call.args[0]: pd.read_csv(io.BytesIO(call.kwargs['data'])) for call in download.call_args_list}
-            self.assertEqual(len(exports), 3)
+            self.assertEqual(set(exports), {
+                '📥 Download CSV', '📥 Export Income CSV',
+                '📥 Download Financial Report', '📥 Download Forecast CSV',
+            })
+            forecast = exports['📥 Download Forecast CSV']
+            self.assertEqual(forecast['Month'].tolist(), ['2026-11', '2026-12'])
+            pd.testing.assert_series_equal(
+                forecast['Forecast Net'],
+                forecast['Forecast Income'] - forecast['Forecast Expenses'],
+                check_names=False,
+            )
             self.assertEqual(exports['📥 Download CSV']['description'].tolist(), ['Lunch, special', 'Bus'])
             self.assertEqual(exports['📥 Export Income CSV']['amount'].tolist(), [2000])
             report = exports['📥 Download Financial Report'].set_index('Month')

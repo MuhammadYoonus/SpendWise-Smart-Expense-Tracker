@@ -1,7 +1,7 @@
 
 from functools import lru_cache
 
-from sklearn.pipeline import Pipeline
+from sklearn.pipeline import FeatureUnion, Pipeline
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import train_test_split
@@ -23,6 +23,11 @@ TRAINING_DATA = {
         "takeaway noodles",
         "bakery bread",
         "fried rice",
+        "pizza hut delivery",
+        "keells supermarket groceries",
+        "cargills food city shopping",
+        "lunch packet",
+        "short eats from bakery",
     ],
     "Transport": [
         "bus ticket",
@@ -37,6 +42,11 @@ TRAINING_DATA = {
         "pickme taxi",
         "highway toll",
         "monthly bus pass",
+        "sri lanka railways season pass",
+        "pickme three wheeler",
+        "expressway toll payment",
+        "train season pass",
+        "motorcycle service",
     ],
     "Education": [
         "university textbook",
@@ -51,6 +61,11 @@ TRAINING_DATA = {
         "workshop enrollment",
         "data science course",
         "university photocopies",
+        "semester tuition payment",
+        "udemy coding class",
+        "ielts preparation course",
+        "school term fees",
+        "campus enrollment fees",
     ],
     "Shopping": [
         "new trousers",
@@ -65,6 +80,11 @@ TRAINING_DATA = {
         "new wallet",
         "sunglasses purchase",
         "laptop sleeve",
+        "daraz electronics delivery",
+        "bluetooth earphones",
+        "usb charger",
+        "phone accessories",
+        "sandals from shoe store",
     ],
     "Bills": [
         "electricity bill",
@@ -79,6 +99,11 @@ TRAINING_DATA = {
         "utility payment",
         "cable tv bill",
         "monthly apartment rent",
+        "ceb electricity payment",
+        "dialog mobile data reload",
+        "water board utility charge",
+        "slt fibre connection",
+        "mobitel prepaid top up",
     ],
     "Health": [
         "hospital consultation",
@@ -93,6 +118,11 @@ TRAINING_DATA = {
         "health insurance premium",
         "physiotherapy session",
         "hospital lab test",
+        "asiri hospital doctor channelling",
+        "dentist appointment",
+        "medical laboratory fees",
+        "medical consultation charges",
+        "prescription refill",
     ],
     "Entertainment": [
         "cinema ticket",
@@ -107,6 +137,11 @@ TRAINING_DATA = {
         "bowling game",
         "streaming subscription",
         "sports match ticket",
+        "scope movie tickets",
+        "spotify music membership",
+        "playstation console game",
+        "live comedy show",
+        "disney streaming plan",
     ],
     "Other": [
         "charity donation",
@@ -121,6 +156,11 @@ TRAINING_DATA = {
         "courier delivery",
         "annual membership fee",
         "unexpected expense",
+        "atm cash withdrawal charge",
+        "temple donation",
+        "charitable contribution",
+        "bank account service fee",
+        "postal parcel shipment",
     ],
 }
 
@@ -141,11 +181,13 @@ def build_pipeline():
     return Pipeline([
         (
             "tfidf",
-            TfidfVectorizer(
-                analyzer="char_wb",
-                ngram_range=(3, 5),
-                lowercase=True
-            )
+            FeatureUnion([
+                ("words", TfidfVectorizer(ngram_range=(1, 2))),
+                ("characters", TfidfVectorizer(
+                    analyzer="char_wb",
+                    ngram_range=(3, 5)
+                )),
+            ])
         ),
         (
             "classifier",
@@ -170,17 +212,17 @@ def train_model():
 
 
 def predict_category(description):
-    if not description or not description.strip():
+    description = (description or "").strip()
+    if not description:
         return None, 0.0
 
     model = train_model()
 
-    if model.named_steps["tfidf"].transform([description.strip()]).nnz == 0:
+    features = model.named_steps["tfidf"].transform([description])
+    if features.nnz == 0:
         return "Other", 0.0
 
-    probabilities = model.predict_proba(
-        [description.strip()]
-    )[0]
+    probabilities = model.named_steps["classifier"].predict_proba(features)[0]
 
     best_index = probabilities.argmax()
 

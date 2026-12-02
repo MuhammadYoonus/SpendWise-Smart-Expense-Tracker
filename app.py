@@ -438,9 +438,8 @@ with tab2:
                 description
             )
 
-            st.session_state[
-                "new_expense_category"
-            ] = predicted_category
+            if score >= 0.30:
+                st.session_state["new_expense_category"] = predicted_category
 
             st.session_state["ml_prediction"] = (
                 description,
@@ -456,7 +455,9 @@ with tab2:
     if prediction is not None:
         original_text, suggested, score = prediction
 
-        if original_text == description:
+        if original_text == description and score == 0:
+            st.warning("No category match found. Choose a category manually.")
+        elif original_text == description:
             st.info(
                 f"🤖 ML suggestion: {suggested} "
                 f"(Model score: {score:.1%})"
@@ -464,8 +465,8 @@ with tab2:
 
             if score < 0.30:
                 st.warning(
-                    "Low-confidence suggestion. "
-                    "Please verify the category manually."
+                    "Low-confidence suggestion. Your selected category "
+                    "was kept. Review it before saving."
                 )
         else:
             st.caption(
