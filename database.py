@@ -2,10 +2,12 @@
 import sqlite3
 from pathlib import Path
 from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import date as calendar_date
 from decimal import Decimal, InvalidOperation
 
 DB_PATH = Path(__file__).parent / "expenses.db"
+_session_db_path = ContextVar("session_db_path", default=None)
 MAX_AMOUNT = 2**53 - 1
 
 
@@ -48,9 +50,14 @@ def _transaction(date, description, category, amount):
             _text(category, "Category"), _amount(amount))
 
 
+def set_session_database(path):
+    """Select the database for the current Streamlit script run."""
+    _session_db_path.set(path)
+
+
 @contextmanager
 def get_connection():
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(_session_db_path.get() or DB_PATH)
     try:
         yield conn
         conn.commit()

@@ -14,6 +14,7 @@ built with Python, Streamlit, SQLite, and Machine Learning.
 - Expected vs. actual financial comparisons
 - Automatic expense categorization using ML
 - Unusual spending detection
+- Two-month income, expense, and net forecasts from completed months, with comparisons against saved financial plans
 - CSV export
 
 ## Technologies
@@ -27,22 +28,31 @@ built with Python, Streamlit, SQLite, and Machine Learning.
 
 ## Run Locally
 
-1. Clone the repository.
-2. Install dependencies:
+Use Python 3.12. From the repository folder in Antigravity or another PowerShell terminal, run the following commands. Replace `python` on the first line with the full path to your Python 3.12 executable if your default interpreter is a different version.
 
-   pip install -r requirements.txt
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+$env:SPENDWISE_LOCAL_STORAGE = "1"
+.\.venv\Scripts\python.exe -m streamlit run app.py --server.address 127.0.0.1
+```
 
-3. Start the application:
+Open the local URL printed by Streamlit. This local-only mode saves data in `expenses.db` in the repository folder.
 
-   python -m streamlit run app.py
+## Run the Tests
 
-## Project Status
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -v
+```
 
-Under active development.
+The suite covers tracker workflows, unusual spending detection, and forecasting.
 
-## Future Improvements
+## Deploy a Portfolio Demo
 
-- Improved forecasting
-- Automated testing
-- User authentication
-- Persistent cloud deployment
+1. In Streamlit Community Cloud, deploy from `MuhammadYoonus/SpendWise-Smart-Expense-Tracker`, branch `main`, with `app.py` as the entry point.
+2. Select Python 3.12 in Advanced settings.
+3. Leave `SPENDWISE_LOCAL_STORAGE` unset on the hosted app. Each browser session starts with a separate, empty SQLite database. Demo data stays available during that session and is lost when it ends, including after a page reload that starts a new session.
+
+Use fictional data in the hosted demo. Persistent accounts across devices would require authentication and storage scoped to each account.
+
+[Streamlit deployment guide](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy) · [Streamlit storage documentation](https://docs.streamlit.io/develop/concepts/connections/connecting-to-data)

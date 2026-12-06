@@ -1,4 +1,8 @@
 
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
 import streamlit as st
 import pandas as pd
 import plotly.express as px
@@ -10,6 +14,7 @@ from database import get_incomes
 
 from database import (
     MAX_AMOUNT,
+    set_session_database,
     init_db,
     add_expense,
     get_expenses,
@@ -82,6 +87,14 @@ h1, h2, h3 {
 # ------------------------------------
 # DATABASE
 # ------------------------------------
+
+if os.environ.get("SPENDWISE_LOCAL_STORAGE") == "1":
+    set_session_database(None)
+else:
+    if "database_directory" not in st.session_state:
+        st.session_state["database_directory"] = TemporaryDirectory(prefix="spendwise-")
+    set_session_database(Path(st.session_state["database_directory"].name) / "expenses.db")
+    st.caption("Demo data is private to this browser session and resets when the session ends.")
 
 init_db()
 

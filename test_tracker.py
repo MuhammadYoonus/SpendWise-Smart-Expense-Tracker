@@ -19,6 +19,7 @@ APP = Path(__file__).with_name('app.py')
 
 class TrackerTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.dict('os.environ', {'SPENDWISE_LOCAL_STORAGE': '1'}))
         self.tmp = TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.db_patch = patch.object(db, 'DB_PATH', Path(self.tmp.name) / 'expenses.db')
@@ -79,6 +80,33 @@ class TrackerTests(unittest.TestCase):
         self.assertIn('🔮 Smart Forecasting', [tab.label for tab in at.tabs])
         self.assertEqual(len(at.tabs[0].metric), 6)
         self.assertEqual(len(at.main.metric), 10)
+
+    def test_demo_sessions_isolate_expenses_and_income(self):
+        db.add_expense(date.today(), 'Old shared expense', 'Other', 100)
+        db.add_income(date.today(), 'Old shared income', 'Salary', 1000)
+        with patch.dict('os.environ', {'SPENDWISE_LOCAL_STORAGE': '0'}):
+            first = self.app()
+            first.text_input(key='new_expense_description').set_value('Session one expense')
+            self.click(first, '💾 Save Expense')
+            self.widget(first, 'text_input', 'Income Source').set_value('Session one income')
+            self.widget(first, 'number_input', 'Received Amount (LKR)').set_value(1234)
+            self.click(first, 'Save Income')
+
+            second = self.app()
+            for session, expenses, incomes in [
+                (first, ['Session one expense'], ['Session one income']),
+                (second, [], []),
+            ]:
+                session.run()
+                self.assertHealthy(session)
+                path = Path(session.session_state['database_directory'].name) / 'expenses.db'
+                with patch.object(db, 'DB_PATH', path):
+                    self.assertEqual([row['description'] for row in db.get_expenses()], expenses)
+                    self.assertEqual([row['source'] for row in db.get_incomes()], incomes)
+            self.assertNotEqual(
+                first.session_state['database_directory'].name,
+                second.session_state['database_directory'].name,
+            )
 
     def test_app_without_monthly_plans(self):
         for scenario in ['expenses', 'incomes']:
