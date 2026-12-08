@@ -51,7 +51,7 @@ The suite covers tracker workflows, unusual spending detection, and forecasting.
 
 1. In Streamlit Community Cloud, deploy from `MuhammadYoonus/SpendWise-Smart-Expense-Tracker`, branch `main`, with `app.py` as the entry point.
 2. Select Python 3.12 in Advanced settings.
-3. Leave `SPENDWISE_LOCAL_STORAGE` unset on the hosted app. Each browser session starts with a separate, empty SQLite database. Demo data stays available during that session and is lost when it ends, including after a page reload that starts a new session.
+3. Leave `SPENDWISE_LOCAL_STORAGE` unset on the hosted app. Income, expenses, budgets, and plans survive refreshes in the same browser profile. A different browser profile or device starts empty. Clearing site data removes the saved records.
 
 Use fictional data in the hosted demo. Persistent accounts across devices would require authentication and storage scoped to each account.
 

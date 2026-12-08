@@ -3,6 +3,7 @@ from datetime import date
 from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pandas as pd
@@ -81,10 +82,22 @@ class TrackerTests(unittest.TestCase):
         self.assertEqual(len(at.tabs[0].metric), 6)
         self.assertEqual(len(at.main.metric), 10)
 
-    def test_demo_sessions_isolate_expenses_and_income(self):
+    def test_demo_restores_same_browser_and_isolates_other_browsers(self):
         db.add_expense(date.today(), 'Old shared expense', 'Other', 100)
         db.add_income(date.today(), 'Old shared income', 'Salary', 1000)
-        with patch.dict('os.environ', {'SPENDWISE_LOCAL_STORAGE': '0'}):
+        saved_snapshot = None
+
+        def browser_component(*, data, **kwargs):
+            nonlocal saved_snapshot
+            if data['save']:
+                self.assertEqual(data['previous'], saved_snapshot)
+                saved_snapshot = data['snapshot']
+            return SimpleNamespace(report={'snapshot': saved_snapshot})
+
+        with (
+            patch.dict('os.environ', {'SPENDWISE_LOCAL_STORAGE': '0'}),
+            patch('browser_storage._storage', browser_component),
+        ):
             first = self.app()
             first.text_input(key='new_expense_description').set_value('Session one expense')
             first.number_input(key='new_expense_amount').set_value(100)
@@ -93,9 +106,11 @@ class TrackerTests(unittest.TestCase):
             self.widget(first, 'number_input', 'Received Amount (LKR)').set_value(1234)
             self.click(first, 'Save Income')
 
+            refreshed = self.app()
+            saved_snapshot = None
             second = self.app()
             for session, expenses, incomes in [
-                (first, ['Session one expense'], ['Session one income']),
+                (refreshed, ['Session one expense'], ['Session one income']),
                 (second, [], []),
             ]:
                 session.run()
@@ -105,7 +120,7 @@ class TrackerTests(unittest.TestCase):
                     self.assertEqual([row['description'] for row in db.get_expenses()], expenses)
                     self.assertEqual([row['source'] for row in db.get_incomes()], incomes)
             self.assertNotEqual(
-                first.session_state['database_directory'].name,
+                refreshed.session_state['database_directory'].name,
                 second.session_state['database_directory'].name,
             )
 

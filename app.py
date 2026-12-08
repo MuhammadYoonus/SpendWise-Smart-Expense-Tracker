@@ -10,6 +10,7 @@ from datetime import date
 from ml_model import predict_category
 from anomaly_detection import detect_unusual_expenses
 from finance import render_finance
+from browser_storage import sync_browser_storage
 from database import get_incomes
 
 from database import (
@@ -87,15 +88,18 @@ h1, h2, h3 {
 # DATABASE
 # ------------------------------------
 
-if os.environ.get("SPENDWISE_LOCAL_STORAGE") == "1":
+local_storage = os.environ.get("SPENDWISE_LOCAL_STORAGE") == "1"
+if local_storage:
     set_session_database(None)
 else:
     if "database_directory" not in st.session_state:
         st.session_state["database_directory"] = TemporaryDirectory(prefix="spendwise-")
     set_session_database(Path(st.session_state["database_directory"].name) / "expenses.db")
-    st.caption("Demo data is private to this browser session and resets when the session ends.")
 
 init_db()
+if not local_storage:
+    sync_browser_storage()
+    st.caption("Your records are saved in this browser. Clearing site data removes them.")
 
 df = pd.DataFrame(
     get_expenses(),
