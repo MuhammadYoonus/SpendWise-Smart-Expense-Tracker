@@ -117,8 +117,12 @@ def build_monthly_report(
 
 def render_finance():
     if st.session_state.pop("clear_new_income", False):
-        for key in ("new_income_source", "new_income_category", "new_income_amount", "new_income_date"):
-            st.session_state.pop(key, None)
+        st.session_state.update(
+            new_income_source="",
+            new_income_category=INCOME_CATEGORIES[0],
+            new_income_amount=None,
+            new_income_date=date.today(),
+        )
 
     st.header("💰 Income & Financial Planning")
 
@@ -311,12 +315,13 @@ def render_finance():
                 "Received Amount (LKR)",
                 min_value=1,
                 max_value=MAX_AMOUNT,
+                value=None,
                 step=1, key="new_income_amount"
             )
 
             income_date = st.date_input(
                 "Date Received",
-                value=date.today(), key="new_income_date"
+                key="new_income_date"
             )
 
             submitted = st.form_submit_button(
@@ -327,6 +332,8 @@ def render_finance():
             if submitted:
                 if not source.strip():
                     st.error("Enter an income source.")
+                elif amount is None:
+                    st.error("Enter an income amount.")
 
                 else:
                     add_income(

@@ -36,14 +36,13 @@ st.set_page_config(
 )
 # Clear form values after a successful save
 if st.session_state.pop("clear_new_expense", False):
-    for key in [
-        "new_expense_description",
-        "new_expense_category",
-        "new_expense_amount",
-        "new_expense_date",
-        "ml_prediction"
-    ]:
-        st.session_state.pop(key, None)
+    st.session_state.update(
+        new_expense_description="",
+        new_expense_category="Other",
+        new_expense_amount=None,
+        new_expense_date=date.today(),
+    )
+    st.session_state.pop("ml_prediction", None)
 
 CATEGORIES = [
     "Food", "Transport", "Education",
@@ -508,13 +507,13 @@ with tab2:
                 "Amount (LKR)",
                 min_value=1,
                 max_value=MAX_AMOUNT,
+                value=None,
                 step=1,
                 key="new_expense_amount"
             )
 
         expense_date = st.date_input(
             "Transaction Date",
-            value=date.today(),
             key="new_expense_date"
         )
 
@@ -526,6 +525,8 @@ with tab2:
         if submitted:
             if not description:
                 st.error("Description is required.")
+            elif amount is None:
+                st.error("Enter an expense amount.")
 
             else:
                 add_expense(
